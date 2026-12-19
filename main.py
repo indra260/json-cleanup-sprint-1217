@@ -1,22 +1,33 @@
 import os
 
-PROGRAM = """// JSON cleanup: keep the first record per id, sort by numeric id.
-// Later duplicates are dropped; every field of a survivor is kept
-// exactly as parsed, and stdout carries only the resulting array.
+PROGRAM = """// JSON cleanup: the first record for each id wins, and the survivors
+// are sorted by ascending numeric id. Later duplicates are dropped
+// untouched and surviving records are never rebuilt, so every field
+// passes through exactly as parsed. Stdout carries only the array.
 import { readFileSync } from "node:fs";
 
-const records = JSON.parse(readFileSync(0, "utf8"));
+// Inputs are always valid JSON; strip a stray BOM if one sneaks in.
+const records = JSON.parse(readFileSync(0, "utf8").replace(/^\\uFEFF/, ""));
 
-// One pass: index the first record seen for each id. Numeric Map
-// keys keep negatives and large safe integers exact.
-const firstById = new Map();
+// One pass. Adding an id already in the Set is a no-op, so the Set
+// grows only for a first record: one hash lookup per record decides
+// keep-or-drop, and there is no value Map to spread afterwards.
+// Numeric keys keep negatives and large safe integers exact, and 0
+// and -0 share one slot, so whichever appears first survives.
+const seen = new Set();
+const cleaned = [];
 for (const record of records) {
-  if (!firstById.has(record.id)) firstById.set(record.id, record);
+  const before = seen.size;
+  seen.add(record.id);
+  if (seen.size !== before) cleaned.push(record);
 }
 
-// Numeric order, not string order (-10 < -2 < 1 < 9007199254740991);
-// an empty input stays an empty array.
-const cleaned = [...firstById.values()].sort((a, b) => a.id - b.id);
+// Compare ids directly rather than subtracting them: a.id - b.id can
+// overflow past 2^53 when opposite-signed safe integers meet, while
+// < and > stay exact at every magnitude. The order is numeric, not
+// string order (-10 < -2 < 0 < 1 < 9007199254740991), and an empty
+// input array stays an empty array.
+cleaned.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
 process.stdout.write(JSON.stringify(cleaned));
 """

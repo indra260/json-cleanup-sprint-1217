@@ -1,4 +1,4 @@
-# First-Wins Map JSON Cleanup — one pass, numeric id sort, every field kept
+# First Record Wins — one Set pass, overflow-safe numeric id sort, every field kept
 
 [![make.fun](https://make.fun/badge/u-kiencx-json-cleanup-sprint-one-program-perfect-7c6c2a88.svg)](https://make.fun/bounty/u-kiencx-json-cleanup-sprint-one-program-perfect-7c6c2a88)
 [![Rank](https://make.fun/badge/u-kiencx-json-cleanup-sprint-one-program-perfect-7c6c2a88/indra260/json-cleanup-sprint-1217/rank.svg)](https://make.fun/bounty/u-kiencx-json-cleanup-sprint-one-program-perfect-7c6c2a88)
@@ -15,14 +15,18 @@ from stdin, keeps the first record for each id, sorts the survivors
 by ascending numeric id, and writes the resulting JSON array to
 stdout with every field preserved.
 
-The program makes one pass over the records, indexing the first
-record seen for each id in a `Map` — later duplicates, whatever
-different data they carry, are dropped untouched, and surviving
-records are never rebuilt, so all their fields pass through exactly
-as parsed. Numeric `Map` keys and a numeric sort comparator keep
-negative and large safe-integer ids exact and in numeric rather
-than string order (-10 before -2 before 1, 9007199254740991 last);
-an empty input array returns an empty array. Stdout carries only
-the resulting JSON array — no logging, no extra whitespace.
+The program makes a single pass with a `Set` of ids already kept:
+adding a duplicate id is a no-op, so the Set grows only for a first
+record — one hash lookup per record, no value map to spread later.
+Later duplicates, whatever different data they carry, are dropped
+untouched, and surviving records are never rebuilt, so all their
+fields pass through exactly as parsed. Ids are compared with `<`
+and `>` instead of subtraction, which stays exact even when
+opposite-signed safe integers would push `a.id - b.id` past 2^53;
+the order is numeric, never string order (-10 before -2 before 0
+before 1, 9007199254740991 last), 0 and -0 share one slot so the
+first of them wins, a stray BOM is stripped, and an empty input
+array returns an empty array. Stdout carries only the resulting
+JSON array — no logging, no extra whitespace.
 
 `main.py` writes that program to `/output/entry.txt`.
